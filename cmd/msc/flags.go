@@ -21,7 +21,8 @@ type opts struct {
 	debug           bool
 	quiet           bool
 	dryRun          bool
-	asJSON          bool
+	output          outputFormat
+	asJSON          bool // resolved by applyOutput; --json and -o json set it during parse too
 	logJSON         bool
 	force           bool
 	noInject        bool
@@ -49,8 +50,18 @@ const (
 )
 
 const (
-	exitUsage    = 2   // usage/config errors
-	exitNotFound = 127 // the agent binary is not on PATH (the shell's code for it)
+	exitUsage    = 2   // usage/config errors (kind usage)
+	exitNotFound = 127 // the agent binary is not on PATH (kind not_found)
+)
+
+// outputFormat is the -o / --output value. auto is the zero value: text on a
+// terminal, JSON when stdout is not one. --json is outputJSON.
+type outputFormat int
+
+const (
+	outputAuto outputFormat = iota
+	outputText
+	outputJSON
 )
 
 // flagValue returns the value for a flag that requires one. Written without
@@ -149,7 +160,29 @@ func parseFlags(args []string, o *opts) (remaining []string, action parseAction,
 			i++
 			continue
 		case "-j", "--json":
+			o.output = outputJSON
 			o.asJSON = true
+			i++
+			continue
+		case "-o", "--output":
+			v, ni, verr := flagValue(args, i, key, val, hasVal)
+			if verr != nil {
+				return nil, actionNone, verr
+			}
+			i = ni
+			switch v {
+			case "auto":
+				o.output = outputAuto
+				o.asJSON = false
+			case "text":
+				o.output = outputText
+				o.asJSON = false
+			case "json":
+				o.output = outputJSON
+				o.asJSON = true
+			default:
+				return nil, actionNone, fmt.Errorf("--output must be auto, text, or json (got %q)", v)
+			}
 			i++
 			continue
 		case "-f", "--force":

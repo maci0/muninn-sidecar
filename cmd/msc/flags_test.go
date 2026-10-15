@@ -197,8 +197,30 @@ func TestParseFlags(t *testing.T) {
 	t.Run("internal command keeps parsing flags after", func(t *testing.T) {
 		o := &opts{}
 		rem, _, err := parseFlags([]string{"status", "--json"}, o)
-		if err != nil || !o.asJSON || len(rem) == 0 || rem[0] != "status" {
+		if err != nil || !o.asJSON || o.output != outputJSON || len(rem) == 0 || rem[0] != "status" {
 			t.Errorf("status --json: err=%v json=%v rem=%v", err, o.asJSON, rem)
+		}
+	})
+
+	t.Run("output flag", func(t *testing.T) {
+		o := &opts{}
+		rem, _, err := parseFlags([]string{"-o", "json", "list"}, o)
+		if err != nil || o.output != outputJSON || !o.asJSON || len(rem) != 1 || rem[0] != "list" {
+			t.Fatalf(" -o json: err=%v output=%v json=%v rem=%v", err, o.output, o.asJSON, rem)
+		}
+		o = &opts{}
+		if _, _, err := parseFlags([]string{"--output", "text", "status"}, o); err != nil || o.output != outputText || o.asJSON {
+			t.Fatalf("--output text: err=%v output=%v json=%v", err, o.output, o.asJSON)
+		}
+		o = &opts{}
+		if _, _, err := parseFlags([]string{"--json", "-o", "text", "list"}, o); err != nil || o.output != outputText || o.asJSON {
+			t.Fatalf("last -o wins: err=%v output=%v json=%v", err, o.output, o.asJSON)
+		}
+		if _, _, err := parseFlags([]string{"-o", "yaml"}, &opts{}); err == nil {
+			t.Fatal("--output yaml should be rejected")
+		}
+		if _, _, err := parseFlags([]string{"schema", "list"}, &opts{}); err != nil {
+			t.Fatal(err)
 		}
 	})
 

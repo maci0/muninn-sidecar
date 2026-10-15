@@ -11,6 +11,23 @@ minor bump is safe.
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-10-15
+
+### Added
+
+- **`msc schema` prints the clispec 0.3 document.** One JSON document on stdout, exit 0, with no config file, no token, and no network. `msc schema <command>` keeps the same top-level document and limits `commands` to that path and to paths that start with it. `msc --help` names the command. Each agent is its own command, separate from `list`, `status`, `ca`, `version`, `schema`, `help`, and `completion`. `msc <agent>` is non-idempotent: a retry starts another session and cannot be made safe.
+- **`-o` / `--output` selects `auto`, `text`, or `json`.** `auto` is text on a terminal and JSON when stdout is not a terminal. An explicit value wins, including `-o text` on a pipe. `-j` / `--json` remains a synonym for `-o json`. JSON on a pipe is one compact document. Text has no color. In JSON mode the last stderr line of a failure is `{"error":{"kind","message","hint"}}`, and the process exits with that kind's code: `usage` is 2, `unavailable` and `internal` are 1, `not_found` is 127.
+
+### Changed
+
+- **Breaking: data commands emit JSON when stdout is not a terminal.** `list`, `status`, `ca`, `version`, and `--dry-run` used to print text unless `--json` was set. A pipe now gets JSON. Pass `-o text` for the table or the prose report.
+- **Breaking: `list` JSON is an items envelope.** `msc -o json list` used to print a bare array. It now prints an object whose `items` array holds the same agent objects (`name`, `env_key`, `base_url_source`, `extra_env_keys`, `default_url`).
+- **`ca` reports whether it wrote a certificate.** The command was already safe to repeat. JSON now includes `changed`: false when the CA on disk was reused, true when this run created or regenerated it. Exit 0 in both cases.
+
+### Security
+
+- **The bearer token's documented path is the environment or the token file.** `--token` still works and still warns, because the value is visible in the process list. Set `MUNINN_TOKEN`, or point `MUNINN_TOKEN_FILE` at the file (default `~/.muninn/mcp.token`). The value is never printed.
+
 ## [0.6.0] — 2026-09-28
 
 ### Fixed
@@ -1202,7 +1219,8 @@ and injecting relevant recalled context — with zero agent configuration.
   race-clean; CI builds all binaries, runs `go vet`/staticcheck/race tests, and a
   short fuzz campaign on every push.
 
-[unreleased]: https://github.com/maci0/muninn-sidecar/compare/v0.6.0...HEAD
+[unreleased]: https://github.com/maci0/muninn-sidecar/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/maci0/muninn-sidecar/releases/tag/v0.7.0
 [0.6.0]: https://github.com/maci0/muninn-sidecar/releases/tag/v0.6.0
 [0.5.0]: https://github.com/maci0/muninn-sidecar/releases/tag/v0.5.0
 [0.4.4]: https://github.com/maci0/muninn-sidecar/releases/tag/v0.4.4

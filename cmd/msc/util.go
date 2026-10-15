@@ -187,15 +187,19 @@ func signalChildHandle(sig syscall.Signal) {
 	}
 }
 
-// jsonEncoder returns the encoder every --json path in msc writes through, so
-// the machine-readable form is produced the same way everywhere. HTML escaping
-// is off: it exists to protect a <script> context, and it rewrites values the
-// user typed and paths msc computed, so a URL or a proxy placeholder comes out
-// as < and a grep for it in `msc --json --dry-run` finds nothing.
+// jsonEncoder returns the encoder every JSON path in msc writes through, so
+// the machine-readable form is produced the same way everywhere. On a terminal
+// the document is indented. Anywhere else it is compact, one value plus the
+// encoder's trailing newline. HTML escaping is off: it exists to protect a
+// <script> context, and it rewrites values the user typed and paths msc
+// computed, so a URL or a proxy placeholder comes out as < and a grep for it
+// in `msc --json --dry-run` finds nothing.
 func jsonEncoder(w io.Writer) *json.Encoder {
 	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
+	if f, ok := w.(*os.File); ok && isTerminal(f) {
+		enc.SetIndent("", "  ")
+	}
 	return enc
 }
 

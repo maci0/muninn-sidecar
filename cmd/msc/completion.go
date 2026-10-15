@@ -8,7 +8,7 @@ import (
 )
 
 // cmdCompletion prints shell completion scripts for the given shell to stdout.
-func cmdCompletion(shell string) int {
+func cmdCompletion(o *opts, shell string) int {
 	names := agents.ListSorted()
 	agentList := strings.Join(names, " ")
 
@@ -20,12 +20,12 @@ _msc() {
     local prev="${COMP_WORDS[COMP_CWORD-1]}"
 
     if [[ "$cur" == -* ]]; then
-        COMPREPLY=($(compgen -W "-h --help -v --version -d --debug -q --quiet -n --dry-run -j --json -f --force --no-inject --no-auto-calibrate --no-redact --mitm --mitm-host --inject-budget --inject-min-score --recall-mode --ground-url --ground-cmd --ground-model --ground-topk --ground-timeout --log-json --vault --mcp-url --token" -- "$cur"))
+        COMPREPLY=($(compgen -W "-h --help -v --version -d --debug -q --quiet -n --dry-run -o --output -j --json -f --force --no-inject --no-auto-calibrate --no-redact --mitm --mitm-host --inject-budget --inject-min-score --recall-mode --ground-url --ground-cmd --ground-model --ground-topk --ground-timeout --log-json --vault --mcp-url --token" -- "$cur"))
         return
     fi
 
     # Flags that take a value: don't offer commands/agents after them.
-    if [[ "$prev" == "--vault" || "$prev" == "--mcp-url" || "$prev" == "--token" || "$prev" == "--mitm-host" || "$prev" == "--inject-budget" || "$prev" == "--inject-min-score" || "$prev" == "--recall-mode" || "$prev" == "--ground-url" || "$prev" == "--ground-cmd" || "$prev" == "--ground-model" || "$prev" == "--ground-topk" || "$prev" == "--ground-timeout" ]]; then
+    if [[ "$prev" == "--vault" || "$prev" == "--mcp-url" || "$prev" == "--token" || "$prev" == "--mitm-host" || "$prev" == "--inject-budget" || "$prev" == "--inject-min-score" || "$prev" == "--recall-mode" || "$prev" == "--ground-url" || "$prev" == "--ground-cmd" || "$prev" == "--ground-model" || "$prev" == "--ground-topk" || "$prev" == "--ground-timeout" || "$prev" == "--output" || "$prev" == "-o" ]]; then
         return
     fi
 
@@ -36,7 +36,7 @@ _msc() {
     fi
 
     # Only complete agent names and subcommands for the first positional arg.
-    local commands="%s list status ca version help completion"
+    local commands="%s list status ca version schema help completion"
     local subcmd=""
     local skip_next=0
     for word in "${COMP_WORDS[@]:1}"; do
@@ -47,7 +47,7 @@ _msc() {
             skip_next=0
             continue
         fi
-        if [[ "$word" == "--vault" || "$word" == "--mcp-url" || "$word" == "--token" || "$word" == "--mitm-host" || "$word" == "--inject-budget" || "$word" == "--inject-min-score" || "$word" == "--recall-mode" || "$word" == "--ground-url" || "$word" == "--ground-cmd" || "$word" == "--ground-model" || "$word" == "--ground-topk" || "$word" == "--ground-timeout" ]]; then
+        if [[ "$word" == "--vault" || "$word" == "--mcp-url" || "$word" == "--token" || "$word" == "--mitm-host" || "$word" == "--inject-budget" || "$word" == "--inject-min-score" || "$word" == "--recall-mode" || "$word" == "--ground-url" || "$word" == "--ground-cmd" || "$word" == "--ground-model" || "$word" == "--ground-topk" || "$word" == "--ground-timeout" || "$word" == "--output" || "$word" == "-o" ]]; then
             skip_next=1
             continue
         fi
@@ -68,14 +68,15 @@ complete -F _msc msc
 
 _msc() {
     local -a agents=(%s)
-    local -a commands=(list status ca version help completion)
+    local -a commands=(list status ca version schema help completion)
     local -a flags=(
         {-h,--help}'[Show help]'
         {-v,--version}'[Show version]'
         {-d,--debug}'[Enable debug logging]'
         {-q,--quiet}'[Suppress msc output]'
         {-n,--dry-run}'[Show resolved config without launching]'
-        {-j,--json}'[Output as JSON]'
+        {-o,--output}'[Output format]:format:(auto text json)'
+        {-j,--json}'[Output as JSON (same as --output json)]'
         {-f,--force}'[Launch even if MuninnDB is unreachable (captures lost)]'
         '--no-inject[Disable memory injection]'
         '--no-auto-calibrate[Keep the injection threshold fixed]'
@@ -122,7 +123,8 @@ complete -c msc -l version -s v -d "Show version"
 complete -c msc -l debug -s d -d "Enable debug logging"
 complete -c msc -l quiet -s q -d "Suppress msc output"
 complete -c msc -l dry-run -s n -d "Show resolved config without launching"
-complete -c msc -l json -s j -d "Output as JSON"
+complete -c msc -l output -s o -r -a "auto text json" -d "Output format"
+complete -c msc -l json -s j -d "Output as JSON (same as --output json)"
 complete -c msc -l force -s f -d "Launch even if MuninnDB is unreachable"
 complete -c msc -l no-inject -d "Disable memory injection"
 complete -c msc -l no-auto-calibrate -d "Keep the injection threshold fixed"
@@ -146,7 +148,7 @@ complete -c msc -l token -r -d "MuninnDB bearer token"
 		// function __fish_seen_subcommand_from returns true when one of the
 		// listed words has already appeared, so negating it guards completions
 		// that should only appear as the first positional argument.
-		allCmds := append([]string{"list", "status", "ca", "version", "help", "completion"}, names...)
+		allCmds := append([]string{"list", "status", "ca", "version", "schema", "help", "completion"}, names...)
 		noSubcmd := fmt.Sprintf("not __fish_seen_subcommand_from %s", strings.Join(allCmds, " "))
 		// Only complete agent names and subcommands for the first positional argument.
 		for _, n := range names {
@@ -156,14 +158,14 @@ complete -c msc -l token -r -d "MuninnDB bearer token"
 		fmt.Printf("complete -c msc -n '%s' -a status -d \"Check MuninnDB connectivity\"\n", noSubcmd)
 		fmt.Printf("complete -c msc -n '%s' -a ca -d \"Print TLS-MITM CA cert path\"\n", noSubcmd)
 		fmt.Printf("complete -c msc -n '%s' -a version -d \"Show version\"\n", noSubcmd)
+		fmt.Printf("complete -c msc -n '%s' -a schema -d \"Print the clispec document\"\n", noSubcmd)
 		fmt.Printf("complete -c msc -n '%s' -a help -d \"Show help\"\n", noSubcmd)
 		fmt.Printf("complete -c msc -n '%s' -a completion -d \"Generate shell completions\"\n", noSubcmd)
 		// Shell completions for the completion subcommand.
 		fmt.Println(`complete -c msc -n '__fish_seen_subcommand_from completion' -a 'bash zsh fish' -d "Shell type"`)
 
 	default:
-		logerr("unsupported shell: %s (use bash, zsh, or fish)", shell)
-		return exitUsage
+		return fail(o, kindUsage, fmt.Sprintf("unsupported shell: %s (use bash, zsh, or fish)", shell), "")
 	}
 	return 0
 }

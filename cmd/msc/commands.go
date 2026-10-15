@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -55,16 +56,19 @@ func vaultStats(mcpURL, token, vault string) (total int, health string, err erro
 func cmdCA(o *opts) int {
 	dir, err := mitmCADir()
 	if err != nil {
-		logerr("%v", err)
-		return 1
-	}
-	ca, err := mitm.LoadOrCreateCA(dir)
-	if err != nil {
-		logerr("failed to load MITM CA: %v", err)
-		return 1
+		return fail(o, kindInternal, err.Error(), "")
 	}
 	certPath := filepath.Join(dir, "ca-cert.pem")
+	// Compare the cert bytes before and after load. A reused CA comes back as
+	// the same PEM; a create or a regeneration writes a different one. changed
+	// is that difference, so a second run that finds a valid CA reports false.
+	before, readErr := os.ReadFile(certPath)
+	ca, err := mitm.LoadOrCreateCA(dir)
+	if err != nil {
+		return fail(o, kindInternal, fmt.Sprintf("failed to load MITM CA: %v", err), "")
+	}
 	certPEM := ca.CertPEM()
+	changed := readErr != nil || !bytes.Equal(before, certPEM)
 
 	fingerprint := "(unparseable)"
 	if block, _ := pem.Decode(certPEM); block != nil {
@@ -78,19 +82,20 @@ func cmdCA(o *opts) int {
 
 	if o.asJSON {
 		enc := jsonEncoder(os.Stdout)
-		if err := enc.Encode(map[string]string{
+		if err := enc.Encode(map[string]any{
 			"path":        certPath,
 			"sha256":      fingerprint,
 			"certificate": string(certPEM),
+			"changed":     changed,
 		}); err != nil {
-			logerr("failed to encode JSON: %v", err)
-			return 1
+			return fail(o, kindInternal, fmt.Sprintf("failed to encode JSON: %v", err), "")
 		}
 		return 0
 	}
 
 	fmt.Printf("MITM CA certificate: %s\n", certPath)
 	fmt.Printf("SHA-256:             %s\n", fingerprint)
+	fmt.Printf("Changed:             %t\n", changed)
 	fmt.Println("\nmsc trusts this CA in agents it launches with --mitm automatically.")
 	fmt.Println("To trust it elsewhere (browser, system store, or a custom HTTPS client):")
 	for _, line := range caTrustHints(runtime.GOOS, certPath, agents.HasSystemCABundle()) {
@@ -151,9 +156,10 @@ func cmdList(o *opts) int {
 			})
 		}
 		enc := jsonEncoder(os.Stdout)
-		if err := enc.Encode(list); err != nil {
-			logerr("failed to encode JSON: %v", err)
-			return 1
+		if err := enc.Encode(struct {
+			Items []agentInfo `json:"items"`
+		}{Items: list}); err != nil {
+			return fail(o, kindInternal, fmt.Sprintf("failed to encode JSON: %v", err), "")
 		}
 		return 0
 	}
@@ -175,8 +181,7 @@ func cmdStatus(o *opts) int {
 	// from "MuninnDB is down" by exit code, and stops a malformed URL being
 	// reported as a health check result.
 	if err := config.ValidateURL("MuninnDB URL", mcpURL); err != nil {
-		logerr("%v", err)
-		return exitUsage
+		return fail(o, kindUsage, err.Error(), "")
 	}
 
 	err := mcpclient.HealthCheckAt(mcpURL, token)
@@ -211,11 +216,10 @@ func cmdStatus(o *opts) int {
 		}
 		enc := jsonEncoder(os.Stdout)
 		if encErr := enc.Encode(out); encErr != nil {
-			logerr("failed to encode JSON: %v", encErr)
-			return 1
+			return fail(o, kindInternal, fmt.Sprintf("failed to encode JSON: %v", encErr), "")
 		}
 		if err != nil {
-			return 1
+			return fail(o, kindUnavailable, err.Error(), "Confirm MUNINN_MCP_URL, or pass --mcp-url.")
 		}
 		return 0
 	}
@@ -237,7 +241,7 @@ func cmdStatus(o *opts) int {
 	}
 
 	if err != nil {
-		return 1
+		return fail(o, kindUnavailable, err.Error(), "Confirm MUNINN_MCP_URL, or pass --mcp-url.")
 	}
 	return 0
 }
@@ -253,8 +257,7 @@ func printVersion(o *opts) int {
 			"os":      runtime.GOOS,
 			"arch":    runtime.GOARCH,
 		}); err != nil {
-			logerr("failed to encode JSON: %v", err)
-			return 1
+			return fail(o, kindInternal, fmt.Sprintf("failed to encode JSON: %v", err), "")
 		}
 		return 0
 	}
@@ -266,10 +269,9 @@ func printVersion(o *opts) int {
 // cmdHelp prints the global usage, or the help for a single topic. An unknown
 // topic is a usage error rather than a silent fallback to the global help, so
 // `msc help statuss` does not look like it worked.
-func cmdHelp(args []string) int {
+func cmdHelp(o *opts, args []string) int {
 	if len(args) > 1 {
-		logerr("help takes at most one topic: msc help [command|agent]")
-		return exitUsage
+		return fail(o, kindUsage, "help takes at most one topic: msc help [command|agent]", "")
 	}
 	if len(args) == 0 {
 		usage(os.Stdout)
@@ -278,8 +280,7 @@ func cmdHelp(args []string) int {
 
 	text, ok := printHelpTopic(args[0])
 	if !ok {
-		unknownHelpTopic(args[0])
-		return exitUsage
+		return unknownHelpTopic(o, args[0])
 	}
 	fmt.Fprint(os.Stdout, text)
 	return 0
@@ -311,19 +312,18 @@ func printHelpTopic(topic string) (text string, ok bool) {
 
 // unknownHelpTopic reports a help topic that names no command and no agent, and
 // suggests the nearest one.
-func unknownHelpTopic(topic string) {
+func unknownHelpTopic(o *opts, topic string) int {
 	topics := helpTopics()
+	msg := fmt.Sprintf("unknown help topic: %s", topic)
 	if s := closestMatch(topic, topics); s != "" {
-		logerr("unknown help topic: %s. Did you mean %q?", topic, s)
-	} else {
-		logerr("unknown help topic: %s", topic)
+		msg = fmt.Sprintf("unknown help topic: %s. Did you mean %q?", topic, s)
 	}
-	logf("topics: %s", strings.Join(topics, ", "))
+	return fail(o, kindUsage, msg, "topics: "+strings.Join(topics, ", "))
 }
 
 // helpTopics lists every topic 'msc help' accepts, in the order it prints them.
 func helpTopics() []string {
-	topics := []string{"help", "list", "status", "ca", "version", "completion"}
+	topics := []string{"help", "list", "status", "ca", "version", "schema", "completion"}
 	return append(topics, agents.ListSorted()...)
 }
 
@@ -333,23 +333,27 @@ func helpTopics() []string {
 func commandUsage(cmd string) (string, bool) {
 	switch cmd {
 	case "list":
-		return `Usage: msc list [--json]
+		return `Usage: msc list [-o auto|text|json]
 
 List the agents msc can wrap, with the environment variable each one reads for
 its API base URL and the upstream that variable defaults to.
 
 Flags:
-  -j, --json   Emit a JSON array of {name, env_key, base_url_source,
-              extra_env_keys?, default_url} instead of the table
+  -o, --output FORMAT   auto (default), text, or json. auto is a table on a
+                        terminal and JSON when stdout is not a terminal.
+                        JSON is {"items":[{name, env_key, base_url_source,
+                        extra_env_keys?, default_url}, ...]}.
+  -j, --json            Same as --output json
 
 Examples:
-  msc list           Human-readable table
-  msc --json list    Machine-readable output
+  msc list              Table on a terminal, JSON when piped
+  msc -o json list      JSON, including on a terminal
+  msc -o text list      Table, including when piped
 
-Exit codes: 0 on success.
+Exit codes: 0 on success, 2 for an unexpected argument.
 `, true
 	case "status":
-		return fmt.Sprintf(`Usage: msc status [--json]
+		return fmt.Sprintf(`Usage: msc status [-o auto|text|json]
 
 Check whether MuninnDB is reachable and report the resolved vault, without
 launching an agent. When MuninnDB answers, the vault's memory count and health
@@ -357,21 +361,28 @@ are included; an empty vault is called out, since nothing can be injected until
 exchanges are captured.
 
 Flags:
-  -j, --json        Emit {mcp_url, vault, status, error?, memories?, vault_health?}
-      --mcp-url URL MuninnDB MCP endpoint (default: %s)
-      --token TOKEN MuninnDB bearer token (default: $MUNINN_TOKEN_FILE, else ~/.muninn/mcp.token)
-      --vault NAME  Vault to report on (default: current directory name)
+  -o, --output FORMAT   auto (default), text, or json. auto is text on a
+                        terminal and JSON otherwise. JSON is one object:
+                        {mcp_url, vault, status, error?, memories?, vault_health?}
+  -j, --json            Same as --output json
+      --mcp-url URL     MuninnDB MCP endpoint (default: %s, or $MUNINN_MCP_URL)
+      --token TOKEN     MuninnDB bearer token. Prefer $MUNINN_TOKEN or the token
+                        file ($MUNINN_TOKEN_FILE, else ~/.muninn/mcp.token): the
+                        flag is visible in the process list. msc warns, and never
+                        prints the value.
+      --vault NAME      Vault to report on (default: current directory name)
 
 Examples:
-  msc status                Human-readable connectivity report
-  msc --json status         Machine-readable output
+  msc status                Text on a terminal, JSON when piped
+  msc -o json status        JSON, including on a terminal
   msc status --vault proj   Check a specific vault
 
-Exit codes: 0 when MuninnDB is reachable, 1 when it is not, 2 for an unusable
---mcp-url.
+Exit codes: 0 when MuninnDB is reachable (kind is not an error), 1 unavailable
+when it is not (the report is still on stdout; in JSON mode the error envelope
+is the last stderr line), 2 usage for an unusable --mcp-url.
 `, config.DefaultMCPURL), true
 	case "ca":
-		return `Usage: msc ca [--json]
+		return `Usage: msc ca [-o auto|text|json]
 
 Create (if needed) and print msc's TLS-MITM certificate authority: the path to
 its certificate and its SHA-256 fingerprint. msc trusts it automatically in the
@@ -379,26 +390,33 @@ agents it launches with --mitm; run this to trust it in anything else (browser,
 system store, custom HTTPS client), then follow the printed instructions.
 
 The CA lives in <config dir>/muninn-sidecar/mitm (0700) and persists across runs.
+Repeating the command is safe: exit 0 when the cert is already on disk. JSON
+includes changed, false when that cert was reused and true when this run wrote one.
 
 Flags:
-  -j, --json   Emit {path, sha256, certificate} instead of the human-readable report
+  -o, --output FORMAT   auto (default), text, or json. JSON is
+                        {path, sha256, certificate, changed}.
+  -j, --json            Same as --output json
 
 Examples:
-  msc ca                     Print the path, fingerprint, and trust instructions
-  msc --json ca | jq -r .path  Resolve the cert path in a script
+  msc ca                       Print the path, fingerprint, and trust instructions
+  msc -o json ca | jq -r .path Resolve the cert path in a script
 
-Exit codes: 0 on success, 1 if the CA cannot be created or read.
+Exit codes: 0 on success (changed or not), 1 internal if the CA cannot be
+created or read.
 `, true
 	case "version":
-		return `Usage: msc version [--json]   (also: msc -v)
+		return `Usage: msc version [-o auto|text|json]   (also: msc -v)
 
 Print msc's version, the commit and build date it was built from, and the Go
-version and platform it targets.
+version and platform it targets. schema reports the same version string.
 
 Flags:
-  -j, --json   Emit {version, commit, date, go, os, arch} instead of one line
+  -o, --output FORMAT   auto (default), text, or json. JSON is
+                        {version, commit, date, go, os, arch}.
+  -j, --json            Same as --output json
 
-Exit codes: 0 on success.
+Exit codes: 0 on success, 2 if an argument is given.
 `, true
 	case "completion":
 		return `Usage: msc completion <bash|zsh|fish>
@@ -413,6 +431,19 @@ Examples:
   source <(msc completion bash)
 
 Exit codes: 0 on success, 2 for a missing, extra, or unsupported shell argument.
+`, true
+	case "schema":
+		return `Usage: msc schema [command]
+
+Print the clispec 0.3 description of msc as one JSON document on stdout and
+exit 0. No config file, token, or network is required. With a command path,
+the same document is printed and commands is limited to that path and to
+paths that start with it (msc schema list, msc schema claude).
+
+The document is always JSON. -o does not change a successful print. Root
+--help names this command.
+
+Exit codes: 0 on success, 2 when the path matches no command.
 `, true
 	case "help":
 		return `Usage: msc help [command|agent]
@@ -443,7 +474,9 @@ LLM completion traffic is captured and stored as memories.
 Flags must come before the agent name. Everything after it is passed
 through to the agent unmodified. Use -- to separate if needed. The
 commands below are the exception: their flags may follow the name
-(msc list --json works as well as msc --json list).
+(msc list -o json works as well as msc -o json list). schema prints a
+machine-readable description of every command (msc schema, or
+msc schema <command>).
 
 Agents:
 `, version)
@@ -455,12 +488,17 @@ Agents:
 
 	fmt.Fprintf(w, `
 Commands (each accepts the flags below, and 'msc help <command>' for its own help):
-  list           List supported agents (use --json for machine output)
+  list           List supported agents
   status         Check MuninnDB connectivity
   ca             Print the TLS-MITM CA cert path + fingerprint (for trusting it elsewhere)
-  version        Show version information (use --json for machine output)
+  version        Show version information
+  schema         Print the clispec 0.3 document (JSON, no config, no network)
   completion     Generate shell completions (bash, zsh, fish)
   help [topic]   Show this help, or the help for one command or agent
+
+On a terminal, list, status, ca, version, and --dry-run print text. When stdout
+is not a terminal they print JSON. -o text or -o json forces one. Text output
+has no color.
 
 Flags:
   -h, --help             Show this help (per command: msc list --help)
@@ -468,8 +506,10 @@ Flags:
   -d, --debug            Enable debug logging (verbose structured output)
   -q, --quiet            Suppress msc's own output
   -n, --dry-run          Show resolved config without launching
-  -j, --json             Machine-readable output (for list, status, ca,
-                         version, --dry-run)
+  -o, --output FORMAT    auto (default), text, or json. auto follows the
+                         terminal. -o text stays text when piped.
+  -j, --json             Same as --output json (list, status, ca, version,
+                         schema, --dry-run)
   -f, --force            Launch even if MuninnDB is unreachable (captures may
                          be lost)
       --no-inject        Disable memory injection (enabled by default)
@@ -514,7 +554,10 @@ Flags:
                          fallback: %s)
       --mcp-url URL      MuninnDB MCP endpoint (default:
                          %s)
-      --token TOKEN      MuninnDB bearer token (default: $MUNINN_TOKEN_FILE, else ~/.muninn/mcp.token)
+      --token TOKEN      MuninnDB bearer token. Prefer $MUNINN_TOKEN or the token
+                         file ($MUNINN_TOKEN_FILE, else ~/.muninn/mcp.token):
+                         the flag is visible in the process list. msc warns,
+                         and never prints the value.
 
 Examples:
   msc claude                    Launch Claude Code with API capture
@@ -523,20 +566,31 @@ Examples:
   msc --vault myproject claude  Capture into a specific vault
   msc --dry-run opencode        Preview config without launching
   msc --quiet aider --model x   Suppress msc output, pass args to aider
-  msc --json list               Machine-readable agent list
+  msc -o json list              Machine-readable agent list (items envelope)
   msc status                    Check if MuninnDB is reachable
+  msc schema                    Describe commands, output, and error kinds
+  msc schema status             That document, limited to status
   msc help status               Help for one command
   msc help claude               How msc wraps one agent
   msc -- claude --weird-flag    Use -- to pass flags starting with -
   msc completion zsh > ~/.zsh_functions/_msc  Save zsh completions
 
 Exit codes:
-  0        success
-  1        MuninnDB unreachable, or another runtime failure
-  2        usage error: unknown command or flag, bad flag value
-  127      the agent binary is not in PATH
-  128+N    the agent was killed by signal N (130 = SIGINT, 143 = SIGTERM)
+  0        success. ca exits 0 when the CA was already on disk (JSON changed
+           is false).
+  1        unavailable: MuninnDB unreachable (retryable). internal: proxy, CA,
+           or JSON encoding failed. status still prints its report on stdout.
+  2        usage: unknown command or flag, bad flag value
+  127      not_found: the agent binary is not in PATH
+  128+N    the agent was killed by signal N (130 = SIGINT, 143 = SIGTERM).
+           The agent's own exit code is not an msc error.
   other    the agent's own exit code, when it exited on its own
+
+In JSON mode (explicit -o json or --json, or auto when stdout is not a
+terminal) the last stderr line of a failure is a single JSON object
+{"error":{"kind","message","hint"}}. Text mode writes a human line on stderr
+and no JSON. A retry of msc <agent> starts another session and cannot be made
+safe.
 
 Environment (flags take precedence):
   MUNINN_MCP_URL   MuninnDB MCP endpoint

@@ -103,17 +103,23 @@ msc --quiet claude
 # Launch even if MuninnDB is unreachable (captures will be lost)
 msc --force claude
 
-# Check MuninnDB connectivity (and vault memory count — "is it populated?")
+# Check MuninnDB connectivity (and vault memory count: "is it populated?")
 msc status
-msc --json status
+msc -o json status
 
-# List supported agents
+# List supported agents. JSON is an object with an items array. A pipe
+# selects JSON; -o text keeps the table.
 msc list
-msc --json list
+msc -o json list
 
-# Print the TLS-MITM CA cert path + fingerprint (to trust it in other tools)
+# Print the TLS-MITM CA cert path + fingerprint (to trust it in other tools).
+# JSON includes "changed": false when the cert on disk was reused.
 msc ca
-msc --json ca
+msc -o json ca
+
+# Machine-readable description of every command (no config, no network)
+msc schema
+msc schema list
 
 # Help for one command or agent (same as 'msc <command> --help')
 msc help status
@@ -135,11 +141,21 @@ msc -- claude --weird-flag
 ```
 
 The commands above are the exception: their flags may follow the name, so
-`msc list --json` and `msc --json list` are the same.
+`msc list -o json` and `msc -o json list` are the same. `--json` is still
+`--output json`.
 
-`msc` exits `0` on success, `1` when MuninnDB is unreachable, `2` on a usage
-error, and `127` when the agent binary is not in `PATH`. When the agent itself
-exits, its code is propagated (`128+N` if a signal killed it). `msc-eval`,
+`list`, `status`, `ca`, `version`, and `--dry-run` print text on a terminal
+and JSON when stdout is not a terminal. `-o text` forces the text form when
+piped. `msc schema` always prints one JSON document. In JSON mode a failure's
+last stderr line is `{"error":{"kind","message","hint"}}`, and the process
+exits with that kind's code.
+
+`msc` exits `0` on success, `1` when MuninnDB is unreachable (`unavailable`)
+or msc itself fails (`internal`), `2` on a usage error, and `127`
+(`not_found`) when the agent binary is not in `PATH`. `ca` exits 0 when the
+certificate was already on disk. When the agent itself exits, its code is
+propagated (`128+N` if a signal killed it) and is not an msc error. A retry
+of `msc <agent>` starts another session and cannot be made safe. `msc-eval`,
 `msc-bench`, and `msc-qa` use the same `0`/`1`/`2` split: `-h` prints help on
 stdout and exits 0, a bad flag, an unexpected argument, or a rejected flag
 value exits 2 on stderr, and a failure while running exits 1.
@@ -293,7 +309,7 @@ A 4xx/5xx from the provider is a warn (the provider refused) and counts as an up
 
 Command-line flags take precedence over environment variables, which take precedence over defaults. `MUNINN_MCP_URL` is validated at startup: a value without an `http`/`https` scheme or without a host is rejected before anything is launched, naming the offending value instead of failing later inside the connectivity check. All four binaries (`msc`, `msc-eval`, `msc-bench`, `msc-qa`) resolve these variables through the same `internal/config` package, so a default or env var name cannot drift between them.
 
-To inspect the resolved configuration without launching anything, run `msc --dry-run <agent>` (add `--json` for machine output); it prints the upstream, the env vars the child will receive, the vault, the MuninnDB endpoint and its reachability, and the injection settings. Secrets are never printed: the token is resolved but not echoed.
+To inspect the resolved configuration without launching anything, run `msc --dry-run <agent>` (`-o json` for machine output; a pipe selects JSON on its own); it prints the upstream, the env vars the child will receive, the vault, the MuninnDB endpoint and its reachability, and the injection settings. Secrets are never printed: the token is resolved but not echoed. Pass the token as `MUNINN_TOKEN` or via the token file, not `--token`.
 
 ### Flags
 
@@ -303,8 +319,10 @@ To inspect the resolved configuration without launching anything, run `msc --dry
 -d, --debug            Enable debug logging (verbose structured output)
 -q, --quiet            Suppress msc's own output
 -n, --dry-run          Show resolved config without launching
--j, --json             Machine-readable output (for list, status, ca,
-                       version, --dry-run)
+-o, --output FORMAT    auto (default), text, or json. auto is text on a
+                       terminal and JSON when stdout is not a terminal.
+-j, --json             Same as --output json (list, status, ca, version,
+                       schema, --dry-run)
 -f, --force            Launch even if MuninnDB is unreachable (captures may
                        be lost)
     --no-inject        Disable memory injection (enabled by default)
@@ -349,7 +367,10 @@ To inspect the resolved configuration without launching anything, run `msc --dry
                        fallback: sidecar)
     --mcp-url URL      MuninnDB MCP endpoint (default:
                        http://127.0.0.1:8750/mcp)
-    --token TOKEN      MuninnDB bearer token (default: ~/.muninn/mcp.token)
+    --token TOKEN      MuninnDB bearer token. Prefer MUNINN_TOKEN or the token
+                       file (MUNINN_TOKEN_FILE, default ~/.muninn/mcp.token):
+                       the flag is visible in the process list. msc warns,
+                       and never prints the value.
 ```
 
 ## Limitations

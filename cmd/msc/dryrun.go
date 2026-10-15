@@ -100,8 +100,7 @@ func printDryRun(o *opts, cmd string, agent agents.Agent, upstream, mcpURL, vaul
 		}
 		enc := jsonEncoder(os.Stdout)
 		if err := enc.Encode(info); err != nil {
-			logerr("failed to encode JSON: %v", err)
-			return 1
+			return fail(o, kindInternal, fmt.Sprintf("failed to encode JSON: %v", err), "")
 		}
 		return 0
 	}

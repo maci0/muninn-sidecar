@@ -538,7 +538,7 @@ func runArgsCapture(t *testing.T, args ...string) (int, string) {
 const globalUsagePrefix = "msc - muninn sidecar"
 
 func TestCommandHelp(t *testing.T) {
-	for _, cmd := range []string{"list", "status", "ca", "version", "completion", "help"} {
+	for _, cmd := range []string{"list", "status", "ca", "version", "schema", "completion", "help"} {
 		for _, args := range [][]string{{cmd, "--help"}, {"help", cmd}} {
 			code, out := runArgsCapture(t, args...)
 			if code != 0 {

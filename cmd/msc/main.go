@@ -9,7 +9,8 @@
 //     recalled from the conversation and injected into the system prompt.
 //
 // Invoked as "msc <agent> [args...]" it launches a wrapped agent; it also exposes
-// list, status, ca, version, and completion subcommands defined in commands.go.
+// list, status, ca, version, schema, and completion subcommands defined in
+// commands.go and schema.go.
 // The --dry-run preview lives in dryrun.go, option parsing in flags.go, and the
 // subcommands in commands.go.
 package main
@@ -61,8 +62,9 @@ func main() {
 // run is the real entry point; returns the exit code.
 func run() int {
 	if len(os.Args) < 2 {
-		logerr("missing command. Run 'msc --help' for usage.")
-		return exitUsage
+		o := &opts{}
+		applyOutput(o)
+		return fail(o, kindUsage, "missing command. Run 'msc --help' for usage.", "")
 	}
 
 	// Parse global flags, stopping at the first positional argument.
@@ -70,10 +72,9 @@ func run() int {
 	// so flag order doesn't matter (e.g. -v -j and -j -v both work).
 	o := &opts{}
 	remaining, action, err := parseFlags(os.Args[1:], o)
+	applyOutput(o)
 	if err != nil {
-		logerr("%v", err)
-		logf("Run 'msc --help' for usage.")
-		return exitUsage
+		return fail(o, kindUsage, err.Error(), "Run 'msc --help' for usage.")
 	}
 
 	switch action {
@@ -95,8 +96,7 @@ func run() int {
 	}
 
 	if len(remaining) == 0 {
-		logerr("missing command. Run 'msc --help' for usage.")
-		return exitUsage
+		return fail(o, kindUsage, "missing command. Run 'msc --help' for usage.", "")
 	}
 
 	// Configure logging. Default to WARN so normal usage is clean; the
@@ -120,34 +120,31 @@ func run() int {
 
 	switch cmd {
 	case "help":
-		return cmdHelp(agentArgs)
+		return cmdHelp(o, agentArgs)
 	case "version":
 		if len(agentArgs) > 0 {
-			logerr("version does not accept arguments")
-			return exitUsage
+			return fail(o, kindUsage, "version does not accept arguments", "")
 		}
 		return printVersion(o)
 	case "list":
 		if len(agentArgs) > 0 {
-			logerr("list does not accept arguments")
-			return exitUsage
+			return fail(o, kindUsage, "list does not accept arguments", "")
 		}
 		return cmdList(o)
 	case "status":
 		if len(agentArgs) > 0 {
-			logerr("status does not accept arguments")
-			return exitUsage
+			return fail(o, kindUsage, "status does not accept arguments", "")
 		}
 		return cmdStatus(o)
 	case "ca":
 		if len(agentArgs) > 0 {
-			logerr("ca does not accept arguments")
-			return exitUsage
+			return fail(o, kindUsage, "ca does not accept arguments", "")
 		}
 		return cmdCA(o)
+	case "schema":
+		return cmdSchema(o, agentArgs)
 	case "completion":
 		if len(agentArgs) == 0 {
-			logerr("missing shell argument: msc completion <bash|zsh|fish>")
 			shell := "zsh"
 			if s := os.Getenv("SHELL"); s != "" {
 				switch {
@@ -157,14 +154,12 @@ func run() int {
 					shell = "fish"
 				}
 			}
-			logf("example: source <(msc completion %s)", shell)
-			return exitUsage
+			return fail(o, kindUsage, "missing shell argument: msc completion <bash|zsh|fish>", fmt.Sprintf("example: source <(msc completion %s)", shell))
 		}
 		if len(agentArgs) > 1 {
-			logerr("completion takes exactly one argument: msc completion <bash|zsh|fish>")
-			return exitUsage
+			return fail(o, kindUsage, "completion takes exactly one argument: msc completion <bash|zsh|fish>", "")
 		}
-		return cmdCompletion(agentArgs[0])
+		return cmdCompletion(o, agentArgs[0])
 	}
 
 	agent, ok := agents.Registry[cmd]
@@ -172,19 +167,20 @@ func run() int {
 		names := agents.ListSorted()
 		allNames := make([]string, 0, len(names)+5)
 		allNames = append(allNames, names...)
-		allNames = append(allNames, "list", "status", "ca", "version", "help", "completion")
+		allNames = append(allNames, "list", "status", "ca", "version", "schema", "help", "completion")
+		msg := fmt.Sprintf("unknown command: %s", cmd)
 		if suggestion := closestMatch(cmd, allNames); suggestion != "" {
-			logerr("unknown command: %s. Did you mean %q?", cmd, suggestion)
-		} else {
-			logerr("unknown command: %s", cmd)
+			msg = fmt.Sprintf("unknown command: %s. Did you mean %q?", cmd, suggestion)
 		}
-		logf("agents: %s", strings.Join(names, ", "))
-		logf("commands: list, status, ca, version, completion, help")
-		return exitUsage
+		hint := fmt.Sprintf("agents: %s. commands: list, status, ca, version, schema, completion, help", strings.Join(names, ", "))
+		return fail(o, kindUsage, msg, hint)
 	}
 
-	if o.asJSON && !o.quiet && !o.dryRun {
-		logf("-j/--json has no effect when running an agent (use with list, status, ca, version, or --dry-run)")
+	// Explicit JSON does not re-encode the agent's own stdout. auto on a pipe
+	// selects JSON for data commands only; launching an agent stays a passthrough,
+	// so this warning is limited to an explicit -o json / --json.
+	if o.output == outputJSON && !o.quiet && !o.dryRun {
+		logf("-o json has no effect on the agent's own output (it applies to list, status, ca, version, schema, and --dry-run)")
 	}
 
 	// Resolve MuninnDB connection (flags > env > defaults).
@@ -194,8 +190,7 @@ func run() int {
 	// --mcp-url or MUNINN_MCP_URL names itself instead of surfacing as a
 	// transport error from the health check (or worse, silent capture loss).
 	if err := config.ValidateURL("MuninnDB URL", mcpURL); err != nil {
-		logerr("%v", err)
-		return exitUsage
+		return fail(o, kindUsage, err.Error(), "")
 	}
 
 	// Warn when a bearer token would be transmitted in plaintext over a
@@ -251,9 +246,9 @@ func run() int {
 	if !o.force {
 		healthErr = muninn.HealthCheck()
 		if healthErr != nil && !o.dryRun {
-			logerr("MuninnDB at %s is unreachable: %v", redact.URL(mcpURL), healthErr)
-			logf("Captures will be lost. Use --force to launch anyway.")
-			return 1
+			return fail(o, kindUnavailable,
+				fmt.Sprintf("MuninnDB at %s is unreachable: %v", redact.URL(mcpURL), healthErr),
+				"Captures will be lost. Use --force to launch anyway.")
 		}
 	}
 
@@ -267,8 +262,7 @@ func run() int {
 	// when the key would cross the network in the clear. A local upstream
 	// (ollama, a gateway on 127.0.0.1) is exempt: the traffic never leaves.
 	if err := config.ValidateURL("upstream", upstream); err != nil {
-		logerr("%v", err)
-		return exitUsage
+		return fail(o, kindUsage, err.Error(), "")
 	}
 	if config.PlaintextRemoteHost(upstream) {
 		slog.Warn("the agent's API key and every captured turn will cross the network unencrypted to this upstream; use HTTPS",
@@ -286,13 +280,11 @@ func run() int {
 	if o.mitm {
 		dir, err := mitmCADir()
 		if err != nil {
-			logerr("%v", err)
-			return 1
+			return fail(o, kindInternal, err.Error(), "")
 		}
 		ca, err = mitm.LoadOrCreateCA(dir)
 		if err != nil {
-			logerr("failed to load MITM CA: %v", err)
-			return 1
+			return fail(o, kindInternal, fmt.Sprintf("failed to load MITM CA: %v", err), "")
 		}
 		caCertPath = filepath.Join(dir, "ca-cert.pem")
 	}
@@ -380,14 +372,12 @@ func run() int {
 		Stats:        sessionStats,
 	})
 	if err != nil {
-		logerr("failed to create proxy: %v", err)
-		return 1
+		return fail(o, kindInternal, fmt.Sprintf("failed to create proxy: %v", err), "")
 	}
 
 	addr, err := p.Start()
 	if err != nil {
-		logerr("failed to start proxy: %v", err)
-		return 1
+		return fail(o, kindInternal, fmt.Sprintf("failed to start proxy: %v", err), "")
 	}
 
 	proxyURL := fmt.Sprintf("http://%s", addr)
@@ -478,10 +468,9 @@ func run() int {
 	if result.err != nil {
 		var pathErr *exec.Error
 		if errors.As(result.err, &pathErr) {
-			logerr("%s not found in PATH", cmd)
 			// 127 is the shell's "command not found", so a script can tell a
 			// mistyped agent name apart from an agent that ran and failed.
-			result.code = exitNotFound
+			result.code = fail(o, kindNotFound, fmt.Sprintf("%s not found in PATH", cmd), "Install the agent, or pick a name from 'msc list'.")
 		} else {
 			slog.Error("agent exited with error", "err", result.err)
 		}

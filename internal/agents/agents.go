@@ -20,6 +20,7 @@ import (
 var ReservedCommands = map[string]bool{
 	"help": true, "list": true, "version": true,
 	"status": true, "completion": true, "ca": true,
+	"schema": true,
 }
 
 // mscSentinelPrefix prefixes the per-agent env var set in the child's
