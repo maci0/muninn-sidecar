@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 112" width="560" height="112" role="img" aria-label="muninn-sidecar">
+  <title>muninn-sidecar</title>
+  <g transform="translate(4 4) scale(0.40625)">
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1d1833"/>
+      <stop offset="100%" stop-color="#0e0b1a"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.38"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="45%" r="48%">
+      <stop offset="0%" stop-color="#a78bfa" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#a78bfa" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect x="14" y="14" width="228" height="228" rx="54" fill="url(#tile)"/>
+  <rect x="14" y="14" width="228" height="228" rx="54" fill="url(#glow)"/>
+  <rect x="15.5" y="15.5" width="225" height="225" rx="52.5" fill="none" stroke="url(#rim)" stroke-width="2.5"/>
+  <defs>
+    <linearGradient id="mnGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="55%" stop-color="#a78bfa"/>
+      <stop offset="100%" stop-color="#c084fc"/>
+    </linearGradient>
+  </defs>
+  <!-- Sidecar memory ring -->
+  <circle cx="128" cy="128" r="72" fill="none" stroke="#6366f1" stroke-opacity="0.4" stroke-width="8" stroke-dasharray="22 12"/>
+  <!-- Geometric raven-wing / memory M crystal -->
+  <path d="M68 164 L88 86 L128 128 L168 86 L188 164 L164 164 L154 122 L128 150 L102 122 L92 164 Z" fill="url(#mnGrad)"/>
+  <circle cx="128" cy="78" r="11" fill="#e0e7ff"/>
+
+  </g>
+  <text x="128" y="75" font-family="system-ui, -apple-system, 'Segoe UI', Inter, sans-serif" font-size="50" letter-spacing="-1"><tspan font-weight="750" fill="#c4b5fd">muninn</tspan><tspan font-weight="400" fill="#cbd5e1">-sidecar</tspan></text>
+</svg>

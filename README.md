@@ -1,4 +1,9 @@
-# msc — muninn sidecar
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.svg">
+    <img src="docs/logo-light.svg" alt="msc — muninn sidecar" width="440">
+  </picture>
+</h1>
 
 A transparent reverse proxy that gives any stateless AI coding agent **long-term memory** by automatically capturing conversations and injecting relevant context from [MuninnDB](https://github.com/scrypster/muninn).
 
