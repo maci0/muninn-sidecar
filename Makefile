@@ -64,7 +64,7 @@ GOVULNCHECK_PKG = golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 # passes them down, so this is the only copy CI and a contributor can read;
 # `make versions` prints both values in a form any shell can eval to reproduce
 # the CI lint job.
-RUFF_VERSION ?= 0.16.4
+RUFF_VERSION ?= 0.17.7
 YAMLLINT_VERSION ?= 1.38.0
 
 # Bare `make` is what a contributor types first, and it should print the task

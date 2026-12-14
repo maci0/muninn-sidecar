@@ -11,6 +11,10 @@ minor bump is safe.
 
 ## [Unreleased]
 
+### Changed
+
+- **The pinned ruff is 0.17.7** (was 0.16.4). `make lint-ci` and CI run it.
+
 ## [0.7.0] — 2026-10-15
 
 ### Added
