@@ -28,6 +28,10 @@ minor bump is safe.
   `pipefail`, `grep -q` can exit before the writer finishes, and the writer's
   SIGPIPE failed the check on a matching changelog (shellcheck 0.12 SC2337).
   It reads a here-string and a `[[ ]]` comparison instead.
+- **`FuzzPrompt` expects the capped query and passage.** `Prompt` truncates
+  them to 4000 runes each, but the test looked for the whole input, so the CI
+  fuzz campaign failed on a passage past the cap. A seed past both caps keeps
+  the case in the corpus.
 
 ## [0.7.0] — 2026-10-15
 
