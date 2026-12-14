@@ -19,6 +19,8 @@ minor bump is safe.
   1.25.14 (15 of them, GO-2026-6603 through GO-2026-7052). 1.25 is past end of
   support and gets no fixes. The pinned staticcheck moves with it to v0.8.2
   (was v0.7.0), which declares `go 1.26.0`. The go.mod directive stays 1.25.0.
+  Every `setup-go` step sets `check-latest`, since without it the runner's
+  cached 1.26.11 satisfied "1.26" and the scan still failed.
 
 ### Fixed
 

@@ -54,6 +54,7 @@ jobs:
           # stdlib security fixes so govulncheck is clean. 1.25 is past end of
           # support and gets none (GO-2026-7052 and others are fixed in 1.26.12 only).
           go-version: ${{ env.GO_VERSION }}
+          check-latest: true  # else the runner's cached, older patch wins
           cache: false  # no third-party deps / no go.sum to cache
 
       - name: Tidy
@@ -128,6 +129,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
+          check-latest: true  # else the runner's cached, older patch wins
           cache: false
 
       - name: Build
@@ -156,6 +158,7 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version: ${{ env.GO_VERSION }}
+          check-latest: true  # else the runner's cached, older patch wins
           cache: false
 
       - name: Build twice from different paths
@@ -207,6 +210,7 @@ jobs:
           # stdlib security fixes so govulncheck is clean. 1.25 is past end of
           # support and gets none (GO-2026-7052 and others are fixed in 1.26.12 only).
           go-version: ${{ env.GO_VERSION }}
+          check-latest: true  # else the runner's cached, older patch wins
           cache: false  # no third-party deps / no go.sum to cache
 
       # Run a short campaign over every fuzz target. The seed corpora (including
@@ -228,6 +232,7 @@ jobs:
           # stdlib security fixes so govulncheck is clean. 1.25 is past end of
           # support and gets none (GO-2026-7052 and others are fixed in 1.26.12 only).
           go-version: ${{ env.GO_VERSION }}
+          check-latest: true  # else the runner's cached, older patch wins
           cache: false  # no third-party deps / no go.sum to cache
 
       # Scan reachable code against the Go vulnerability DB. The module has no
