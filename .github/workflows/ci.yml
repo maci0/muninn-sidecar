@@ -16,14 +16,14 @@ permissions:
   contents: read
 
 # One place for every pinned tool version, shared by the steps that use it.
-# GO_VERSION is the 1.25 release line, not a fixed patch: it is declared once
+# GO_VERSION is the 1.26 release line, not a fixed patch: it is declared once
 # here and read by every setup-go step, so the line cannot drift between jobs.
 # It can still drift from the go directive in go.mod, which is why `make
 # go-version-check` (part of `make check`) fails when this line sits below it.
 # The non-Go linter pins live in the Makefile and reach this workflow through
 # `make lint-ci`, so there is no second copy of them here to fall behind.
 env:
-  GO_VERSION: "1.25"
+  GO_VERSION: "1.26"
 
 # Cancel superseded runs for the same branch/PR — a new push makes the
 # in-flight run obsolete, so don't burn a runner finishing it.
@@ -50,9 +50,9 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          # Latest 1.25.x patch (not the vulnerable 1.25.0 the go.mod directive
-          # would pin): picks up stdlib security backports so govulncheck is clean,
-          # while staying on the 1.25 line that the pinned staticcheck supports.
+          # Latest 1.26.x patch, not the go.mod directive's 1.25.0: picks up
+          # stdlib security fixes so govulncheck is clean. 1.25 is past end of
+          # support and gets none (GO-2026-7052 and others are fixed in 1.26.12 only).
           go-version: ${{ env.GO_VERSION }}
           cache: false  # no third-party deps / no go.sum to cache
 
@@ -203,9 +203,9 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          # Latest 1.25.x patch (not the vulnerable 1.25.0 the go.mod directive
-          # would pin): picks up stdlib security backports so govulncheck is clean,
-          # while staying on the 1.25 line that the pinned staticcheck supports.
+          # Latest 1.26.x patch, not the go.mod directive's 1.25.0: picks up
+          # stdlib security fixes so govulncheck is clean. 1.25 is past end of
+          # support and gets none (GO-2026-7052 and others are fixed in 1.26.12 only).
           go-version: ${{ env.GO_VERSION }}
           cache: false  # no third-party deps / no go.sum to cache
 
@@ -224,9 +224,9 @@ jobs:
 
       - uses: actions/setup-go@v7
         with:
-          # Latest 1.25.x patch (not the vulnerable 1.25.0 the go.mod directive
-          # would pin): picks up stdlib security backports so govulncheck is clean,
-          # while staying on the 1.25 line that the pinned staticcheck supports.
+          # Latest 1.26.x patch, not the go.mod directive's 1.25.0: picks up
+          # stdlib security fixes so govulncheck is clean. 1.25 is past end of
+          # support and gets none (GO-2026-7052 and others are fixed in 1.26.12 only).
           go-version: ${{ env.GO_VERSION }}
           cache: false  # no third-party deps / no go.sum to cache
 

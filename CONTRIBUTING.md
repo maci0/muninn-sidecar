@@ -5,7 +5,7 @@ quality bar so a change lands cleanly.
 
 ## Prerequisites
 
-- **Go 1.25 or newer** (pinned in `go.mod`; CI tracks the latest 1.25.x patch).
+- **Go 1.25 or newer** (pinned in `go.mod`; CI tracks the latest 1.26.x patch).
 - **A C compiler**, for the race detector. No package in this module imports
   `"C"`, so the binaries build without one (`CGO_ENABLED=0`, see Build & run),
   but `go test -race` links the race runtime through cgo, so `make test`,

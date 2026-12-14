@@ -14,6 +14,11 @@ minor bump is safe.
 ### Changed
 
 - **The pinned ruff is 0.17.7** (was 0.16.4). `make lint-ci` and CI run it.
+- **CI builds with the Go 1.26 line** (was 1.25), so its newest patch, 1.26.12,
+  fixes the standard-library advisories `govulncheck` reported against
+  1.25.14 (15 of them, GO-2026-6603 through GO-2026-7052). 1.25 is past end of
+  support and gets no fixes. The pinned staticcheck moves with it to v0.8.2
+  (was v0.7.0), which declares `go 1.26.0`. The go.mod directive stays 1.25.0.
 
 ## [0.7.0] — 2026-10-15
 
