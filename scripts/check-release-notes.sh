@@ -61,14 +61,14 @@ for v in $versions; do
 		fail "no link for [$v] at the bottom of $(basename "$changelog")"
 done
 while read -r v; do
-	printf '%s\n' "$versions" | grep -qx "$v" ||
+	grep -qx "$v" <<<"$versions" ||
 		fail "link [$v] has no released section in $(basename "$changelog")"
 done < <(sed -n 's/^\[\([0-9][0-9.]*\)]: .*/\1/p' "$changelog")
 
 # The release procedure leaves an empty [Unreleased] above the new section, so
 # a file whose top section is a dated one has lost the landing spot for the
 # next entry.
-head -1 "$changelog" | grep -q '^# Changelog$' ||
+[[ $(head -1 "$changelog") == '# Changelog' ]] ||
 	fail "$(basename "$changelog") does not open with '# Changelog'"
 grep -q '^## \[Unreleased\]' "$changelog" ||
 	fail "$(basename "$changelog") has no '## [Unreleased]' section"

@@ -20,6 +20,13 @@ minor bump is safe.
   support and gets no fixes. The pinned staticcheck moves with it to v0.8.2
   (was v0.7.0), which declares `go 1.26.0`. The go.mod directive stays 1.25.0.
 
+### Fixed
+
+- **`scripts/check-release-notes.sh` no longer pipes into `grep -q`.** Under
+  `pipefail`, `grep -q` can exit before the writer finishes, and the writer's
+  SIGPIPE failed the check on a matching changelog (shellcheck 0.12 SC2337).
+  It reads a here-string and a `[[ ]]` comparison instead.
+
 ## [0.7.0] — 2026-10-15
 
 ### Added
